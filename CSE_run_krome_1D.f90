@@ -6,14 +6,14 @@ program main
     implicit none
 
     character(len=500) :: output_file, parent_file, input_file, profile_file
-    character(len=500) :: directory, model_name, message, key, value
+    character(len=500) :: directory, model_name, message, key, value, species_file
     character(len=2000) :: line
     character(len=16) :: species_names(krome_nmols)
     integer :: i, input_unit, parent_unit, profile_unit, output_unit, io_status
     integer :: separator, basename_start, row_count
     real(real64) :: timestep, abundance(krome_nmols), temperature
     real(real64) :: albedo, auv_av, zeta, velocity, physical(5), next_physical(5)
-    logical :: have_velocity
+    logical :: have_velocity, oxygen_rich
 
     call get_command_argument(1, input_file, status=io_status)
     input_file = trim(input_file)
@@ -49,6 +49,7 @@ program main
     auv_av = 4.65_real64
     zeta = 1.0_real64
     have_velocity = .false.
+    species_file = ''
     open (newunit=input_unit, file=input_file, status='old', action='read', &
         iostat=io_status, iomsg=message)
     if (io_status /= 0) error stop trim(message)
@@ -72,6 +73,8 @@ program main
             read (value, *, iostat=io_status, iomsg=message) auv_av
         case ('ZETA')
             read (value, *, iostat=io_status, iomsg=message) zeta
+        case ('SPECIES_FILE')
+            species_file = trim(value)
         case default
             cycle
         end select
@@ -82,6 +85,7 @@ program main
     if (.not. ieee_is_finite(velocity) .or. velocity <= 0) error stop 'VELOCITY must be positive and finite'
     if (.not. ieee_is_finite(albedo) .or. albedo < 0 .or. albedo >= 1) error stop 'ALBEDO must be in [0, 1)'
     if (.not. ieee_is_finite(auv_av) .or. auv_av <= 0) error stop 'AUV_AV must be positive and finite'
+    oxygen_rich = index(trim(species_file), 'Orich') > 0
 
     call krome_init()
     call krome_set_user_alb(albedo)
@@ -101,22 +105,40 @@ program main
     else
         abundance(KROME_idx_H2) = 0.5_real64
         abundance(KROME_idx_He) = 8.5e-2_real64
-        abundance(KROME_idx_CO) = 4e-4_real64
-        abundance(KROME_idx_C2H2) = 2.19e-5_real64
-        abundance(KROME_idx_HCN) = 2.045e-5_real64
         abundance(KROME_idx_N2) = 2e-5_real64
-        abundance(KROME_idx_SiC2) = 9.35e-6_real64
-        abundance(KROME_idx_CS) = 5.3e-6_real64
-        abundance(KROME_idx_SiS) = 2.99e-6_real64
-        abundance(KROME_idx_SiO) = 2.51e-6_real64
-        abundance(KROME_idx_CH4) = 1.75e-6_real64
-        abundance(KROME_idx_H2O) = 1.275e-6_real64
-        abundance(KROME_idx_HCl) = 1.625e-7_real64
-        abundance(KROME_idx_C2H4) = 3.425e-8_real64
-        abundance(KROME_idx_NH3) = 3e-8_real64
-        abundance(KROME_idx_HCP) = 1.25e-8_real64
-        abundance(KROME_idx_HF) = 8.5e-9_real64
-        abundance(KROME_idx_H2S) = 2e-9_real64
+        if (oxygen_rich) then
+            abundance(KROME_idx_CO) = 1.5e-4_real64
+            abundance(KROME_idx_H2O) = 1.075e-4_real64
+            abundance(KROME_idx_SiO) = 1.355e-5_real64
+            abundance(KROME_idx_H2S) = 8.75e-6_real64
+            abundance(KROME_idx_SO2) = 1.86e-6_real64
+            abundance(KROME_idx_SO) = 1.53e-6_real64
+            abundance(KROME_idx_SiS) = 4.765e-7_real64
+            abundance(KROME_idx_NH3) = 3.125e-7_real64
+            abundance(KROME_idx_CO2) = 1.5e-7_real64
+            abundance(KROME_idx_HCN) = 1.295e-7_real64
+            abundance(KROME_idx_PO) = 3.875e-8_real64
+            abundance(KROME_idx_CS) = 2.785e-8_real64
+            abundance(KROME_idx_PN) = 7.5e-9_real64
+            abundance(KROME_idx_F) = 5e-9_real64
+            abundance(KROME_idx_Cl) = 5e-9_real64
+        else
+            abundance(KROME_idx_CO) = 4e-4_real64
+            abundance(KROME_idx_C2H2) = 2.19e-5_real64
+            abundance(KROME_idx_HCN) = 2.045e-5_real64
+            abundance(KROME_idx_SiC2) = 9.35e-6_real64
+            abundance(KROME_idx_CS) = 5.3e-6_real64
+            abundance(KROME_idx_SiS) = 2.99e-6_real64
+            abundance(KROME_idx_SiO) = 2.51e-6_real64
+            abundance(KROME_idx_CH4) = 1.75e-6_real64
+            abundance(KROME_idx_H2O) = 1.275e-6_real64
+            abundance(KROME_idx_HCl) = 1.625e-7_real64
+            abundance(KROME_idx_C2H4) = 3.425e-8_real64
+            abundance(KROME_idx_NH3) = 3e-8_real64
+            abundance(KROME_idx_HCP) = 1.25e-8_real64
+            abundance(KROME_idx_HF) = 8.5e-9_real64
+            abundance(KROME_idx_H2S) = 2e-9_real64
+        end if
         abundance(KROME_idx_e) = krome_get_electrons(abundance)
     end if
     if (.not. all(ieee_is_finite(abundance)) .or. any(abundance < 0)) then
