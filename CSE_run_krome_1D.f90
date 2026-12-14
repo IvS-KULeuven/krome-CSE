@@ -85,7 +85,7 @@ program main
     if (.not. ieee_is_finite(velocity) .or. velocity <= 0) error stop 'VELOCITY must be positive and finite'
     if (.not. ieee_is_finite(albedo) .or. albedo < 0 .or. albedo >= 1) error stop 'ALBEDO must be in [0, 1)'
     if (.not. ieee_is_finite(auv_av) .or. auv_av <= 0) error stop 'AUV_AV must be positive and finite'
-    oxygen_rich = index(trim(species_file), 'Orich') > 0
+    oxygen_rich = index(trim(species_file), '_O') > 0
 
     call krome_init()
     call krome_set_user_alb(albedo)

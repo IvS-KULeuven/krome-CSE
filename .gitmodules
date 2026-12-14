@@ -1,3 +1,6 @@
 [submodule "krome"]
 	path = krome
-	url = https://bitbucket.org/tgrassi/krome.git
+	url = git@github.com:tgrassi/krome.git
+[submodule "rate22_cse_code"]
+	path = rate22_cse_code
+	url = git@github.com:MarieVdS/rate22_cse_code.git
