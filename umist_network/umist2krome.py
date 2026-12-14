@@ -3,6 +3,7 @@ import sys
 # read UMIST 2022 rates and convert them to KROME format
 IP = False # Internal photons
 AP = False # Accretion photons of a companion
+# ACCR = True # H-atom accretion loss term (not a reaction)
 
 network = sys.argv[1]
 if len(sys.argv) > 2:
@@ -11,6 +12,8 @@ if len(sys.argv) > 2:
             IP = True
         if "-AP" in arg:
             AP = int(arg[4:])
+        # if "-NOACCR" in arg:
+        #     ACCR = False
 
 fname_umist = network+'.rates'
 fname = "network_umist.dat"  # output file
@@ -21,6 +24,7 @@ body += "@common:user_Auv,user_alb,user_xi,user_AuvAv,user_zeta,user_V"
 if IP or AP: body += ",user_rscale"
 if IP: body += ",user_Gstar,user_Auv_star"
 if AP: body += ",user_Gcomp,user_Auv_comp,user_rbinscale"
+# if ACCR: body += ",user_A_G,user_X_G,user_R"
 body += "\n"
 body += "@var:xCO = n(idx_CO) / get_Hnuclei(n(:))\n"
 count = 0
@@ -110,6 +114,25 @@ if AP:
             rate = f"user_Gcomp * {rate}"
         body += f"{count},{','.join(rr)},{','.join(pp)},{tmin:.2e},{tmax:.2e},{rate}\n"
         count += 1
+
+# if ACCR:
+#     # Estimate the reference H nuclei density from the evolving gas abundances.
+#     body += "@ODEModifier_begin\n"
+#     # body += "print*, Tgas, ',', dn(idx_H)/get_Hnuclei(n(:))\n"
+#     # body += "print*, 'TEMP', 'ACCR:', Tgas, - 0.3d0 * 3.14159265d0 * user_A_G**2 * &\n"
+#     # body += "  get_Hnuclei(n(:)) * user_X_G * sqrt(8d0 * 1.380649d-16 * &\n"
+#     # body += "  Tgas / (3.14159265d0 * 1.67372d-24))\n"
+#     body += "print*, user_R, ',', dn(idx_H)/get_Hnuclei(n(:)), ',',  - 0.3d0 * 3.14159265d0 * user_A_G**2 * &\n"
+#     body += "  get_Hnuclei(n(:)) * user_X_G * sqrt(8d0 * 1.380649d-16 * &\n"
+#     body += "  Tgas / (3.14159265d0 * 1.67372d-24)) * n(idx_H)/get_Hnuclei(n(:)), ',', & \n"
+#     body += "  dn(idx_H)/get_Hnuclei(n(:)) - 0.3d0 * 3.14159265d0 * user_A_G**2 * &\n"
+#     body += "  get_Hnuclei(n(:)) * user_X_G * sqrt(8d0 * 1.380649d-16 * &\n"
+#     body += "  Tgas / (3.14159265d0 * 1.67372d-24)) * n(idx_H)/get_Hnuclei(n(:)), ',', n(idx_H)/get_Hnuclei(n(:)) &\n"
+#     body += "  , ',', n(idx_H2)/get_Hnuclei(n(:))\n"
+#     body += "dn(idx_H) = dn(idx_H) - 0.3d0 * 3.14159265d0 * user_A_G**2 * &\n"
+#     body += "  get_Hnuclei(n(:)) * user_X_G * sqrt(8d0 * 1.380649d-16 * &\n"
+#     body += "  Tgas / (3.14159265d0 * 1.67372d-24)) * n(idx_H)\n"
+#     body += "@ODEModifier_end\n"
 
 body = body.replace(",e-,", ",E,")
 

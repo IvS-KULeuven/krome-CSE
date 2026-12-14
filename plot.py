@@ -115,7 +115,9 @@ if smooth["radius_cm"].isna().any() or krome["radius_cm"].isna().any():
 
 print(f"Shared species: {len(common_species)}")
 print(f"Only in smooth: {len(smooth_only)}")
+if len(smooth_only) > 0: print("Only in smooth sample:", ", ".join(smooth_only[:20]))
 print(f"Only in KROME:  {len(krome_only)}")
+if len(krome_only) > 0: print("Only in KROME sample:", ", ".join(krome_only[:20]))
 print("Shared species sample:", ", ".join(common_species[:20]))
 print("Species values are compared without normalization conversion.")
 

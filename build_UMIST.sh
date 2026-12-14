@@ -75,5 +75,6 @@ echo ""
 # Load the krome module
 cd ../krome
 # Pass extra_args to krome if present
+#  -RTOL 1e-5 -ATOL 1d-25
 python krome -n networks/network_umist.dat -iRHS -noSinkCheck -noRecCheck -noTlimits -unsafe -skipODEthermo -skipJacobian
 # -shielding R14
