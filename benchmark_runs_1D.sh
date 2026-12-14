@@ -74,5 +74,9 @@ fi
 
 echo "Building UMIST rate22 without -IP/-AP (both photon switches are off)."
 ./build_UMIST.sh umist_rate22
-./make_CSEkrome.sh 1D
+
+cp CSE_run_krome_1D.f90 krome/build
+cp Makefile krome/build/Makefile
+(cd krome/build && make gfortran)
+
 (cd krome/build && ./run_CSE_krome_1D "$input_file")

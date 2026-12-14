@@ -10,8 +10,8 @@ cc = $(ifort_cc)
 clib = -nofor_main
 
 #executable name
-exec = run_CSE_krome
-runner ?= CSE_run_krome
+exec = run_CSE_krome_1D
+runner ?= CSE_run_krome_1D
 
 #default libraries
 lib = -llapack
