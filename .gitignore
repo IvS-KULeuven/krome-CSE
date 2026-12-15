@@ -46,4 +46,4 @@ data/
 *.mod
 models/inner_unshielded_ratio_new_BB.out
 models/rates.dat
-models/*model_*/*
+models/**/*
