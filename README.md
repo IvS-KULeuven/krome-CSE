@@ -57,10 +57,16 @@ the first five profile columns after the four header lines.
 
 Initial fractional abundances follow `initial_abs.f`. Each radial interval uses
 its inner row's physical conditions and a timestep of `dr / VELOCITY`;
-fractional abundances are carried forward as density changes. Output is written
-to `csfrac_krome.out` in the selected model directory, with one row per radius
-and species names in the header. Fractions are relative to hydrogen nuclei,
-matching the existing KROME runner, not the `/H2` label in the reference output.
+fractional abundances are carried forward as density changes. `ISTELLAR` and
+`IBIN` in the input enable internal stellar and companion photons. Their rates
+are built into the UMIST network by `benchmark_runs_1D.sh`; when enabled, the
+runner uses `R_STAR`, `T_STAR`, `RDUST`, and, for a companion, `TBIN` and `RBIN`
+to set the internal radiation fields. The model's first radius must be outside
+`RDUST * R_STAR`, and its first two profile rows are used to extrapolate the UV
+extinction back to the dust radius. Output is written to `csfrac_krome.out` in
+the selected model directory, with one row per radius and species names in the
+header. Fractions are relative to hydrogen nuclei, matching the existing KROME
+runner, not the `/H2` label in the reference output.
 
 ---
 

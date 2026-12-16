@@ -21,9 +21,7 @@ fname = "network_umist.dat"  # output file
 skip = ["PHOTON", "CRPHOT", "CRP", "INPHOTON", "ACPHOTON"]
 body = "@format:idx,R,R,P,P,P,P,tmin,tmax,rate\n"
 body += "@common:user_Auv,user_alb,user_xi,user_AuvAv,user_zeta,user_V"
-if IP or AP: body += ",user_rscale"
-if IP: body += ",user_Gstar,user_Auv_star"
-if AP: body += ",user_Gcomp,user_Auv_comp,user_rbinscale"
+body += ",user_rscale,user_Gstar,user_Auv_star,user_Gcomp,user_Auv_comp,user_rbinscale"
 # if ACCR: body += ",user_A_G,user_X_G,user_R"
 body += "\n"
 body += "@var:xCO = n(idx_CO) / get_Hnuclei(n(:))\n"

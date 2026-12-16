@@ -63,20 +63,13 @@ fi
 
 echo "Input: $input_file"
 echo "ISTELLAR=$ISTELLAR, IBIN=$IBIN"
-if ((${#build_args[@]})); then
-	printf 'Required UMIST network build: ./build_UMIST.sh umist_rate22'
-	printf ' %q' "${build_args[@]}"
-	printf '\n'
-	echo "The current 1D runner does not set the stellar/binary flux variables required by these rates." >&2
-	echo "Refusing to run until CSE_run_krome_1D wires those fluxes to the input parameters." >&2
-	exit 1
-fi
-
-echo "Building UMIST rate22 without -IP/-AP (both photon switches are off)."
-./build_UMIST.sh umist_rate22
+printf 'Building UMIST rate22 with:'
+printf ' %q' "${build_args[@]}"
+printf '\n'
+./build_UMIST_krome.sh umist_rate22 "${build_args[@]}"
 
 cp CSE_run_krome_1D.f90 krome/build
 cp Makefile krome/build/Makefile
 (cd krome/build && make gfortran)
-
+echo "Running CSE with the built KROME executable"
 (cd krome/build && ./run_CSE_krome_1D "$input_file")

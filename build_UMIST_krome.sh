@@ -16,8 +16,8 @@ if [ -z "$arg" ]
 then
     echo "No chemical network specified as bash argument."
     echo "Please specify the network." 
-    echo "Example: ./build_UMIST.sh umist_rate16"
-    echo "Example: ./build_UMIST.sh umist_rate22"
+    echo "Example: ./build_UMIST_krome.sh umist_rate16"
+    echo "Example: ./build_UMIST_krome.sh umist_rate22"
     echo "You can also add options:"
     echo "-AP=<value>  Activating accretion photons for a companion with <value> K."
     echo "             Options are 4000 K, 6000 K and 10000 K."

@@ -13,7 +13,9 @@ program main
     integer :: separator, basename_start, row_count
     real(real64) :: timestep, abundance(krome_nmols), temperature
     real(real64) :: albedo, auv_av, zeta, velocity, physical(5), next_physical(5)
-    logical :: have_velocity, oxygen_rich
+    real(real64) :: r_star, t_star, r_dust, t_bin, r_bin, dust_radius, auv_dust
+    real(real64) :: g_star, g_comp, delta_auv
+    logical :: have_velocity, oxygen_rich, stellar_photons, companion_photons
 
     call get_command_argument(1, input_file, status=io_status)
     input_file = trim(input_file)
@@ -48,6 +50,13 @@ program main
     albedo = 0.5_real64
     auv_av = 4.65_real64
     zeta = 1.0_real64
+    r_star = 0.0_real64
+    t_star = 0.0_real64
+    r_dust = 0.0_real64
+    t_bin = 0.0_real64
+    r_bin = 0.0_real64
+    stellar_photons = .false.
+    companion_photons = .false.
     have_velocity = .false.
     species_file = ''
     open (newunit=input_unit, file=input_file, status='old', action='read', &
@@ -73,6 +82,28 @@ program main
             read (value, *, iostat=io_status, iomsg=message) auv_av
         case ('ZETA')
             read (value, *, iostat=io_status, iomsg=message) zeta
+        case ('ISTELLAR')
+            read (value, *, iostat=io_status, iomsg=message) i
+            if (io_status == 0) then
+                if (i /= 0 .and. i /= 1) error stop 'ISTELLAR must be 0 or 1'
+                stellar_photons = i == 1
+            end if
+        case ('IBIN')
+            read (value, *, iostat=io_status, iomsg=message) i
+            if (io_status == 0) then
+                if (i /= 0 .and. i /= 1) error stop 'IBIN must be 0 or 1'
+                companion_photons = i == 1
+            end if
+        case ('R_STAR')
+            read (value, *, iostat=io_status, iomsg=message) r_star
+        case ('T_STAR')
+            read (value, *, iostat=io_status, iomsg=message) t_star
+        case ('RDUST')
+            read (value, *, iostat=io_status, iomsg=message) r_dust
+        case ('TBIN')
+            read (value, *, iostat=io_status, iomsg=message) t_bin
+        case ('RBIN')
+            read (value, *, iostat=io_status, iomsg=message) r_bin
         case ('SPECIES_FILE')
             species_file = trim(value)
         case default
@@ -85,9 +116,33 @@ program main
     if (.not. ieee_is_finite(velocity) .or. velocity <= 0) error stop 'VELOCITY must be positive and finite'
     if (.not. ieee_is_finite(albedo) .or. albedo < 0 .or. albedo >= 1) error stop 'ALBEDO must be in [0, 1)'
     if (.not. ieee_is_finite(auv_av) .or. auv_av <= 0) error stop 'AUV_AV must be positive and finite'
+    if (stellar_photons .or. companion_photons) then
+        if (.not. ieee_is_finite(r_star) .or. r_star <= 0) error stop 'R_STAR must be positive and finite for internal photons'
+        if (.not. ieee_is_finite(r_dust) .or. r_dust <= 0) error stop 'RDUST must be positive and finite for internal photons'
+        dust_radius = r_dust * r_star
+        if (.not. ieee_is_finite(dust_radius)) error stop 'RDUST * R_STAR must be finite'
+        if (stellar_photons) then
+            if (.not. ieee_is_finite(t_star) .or. t_star <= 0) error stop 'T_STAR must be positive and finite when ISTELLAR=1'
+            g_star = blackbody_uv_field(t_star, 50.0_real64)
+            if (.not. ieee_is_finite(g_star)) error stop 'Cannot calculate the stellar UV field'
+        end if
+        if (companion_photons) then
+            if (t_bin /= 4000.0_real64 .and. t_bin /= 6000.0_real64 .and. t_bin /= 10000.0_real64) then
+                error stop 'TBIN must be 4000, 6000, or 10000 K when IBIN=1'
+            end if
+            if (.not. ieee_is_finite(r_bin) .or. r_bin <= 0) error stop 'RBIN must be positive and finite when IBIN=1'
+            g_comp = blackbody_uv_field(t_bin, 50.0_real64 * r_star / r_bin)
+            if (.not. ieee_is_finite(g_comp)) error stop 'Cannot calculate the companion UV field'
+        end if
+    end if
     oxygen_rich = index(trim(species_file), '_O') > 0
 
     call krome_init()
+    if (stellar_photons) call krome_set_user_Gstar(g_star)
+    if (companion_photons) then
+        call krome_set_user_Gcomp(g_comp)
+        call krome_set_user_rbinscale((r_bin / r_star)**2)
+    end if
     call krome_set_user_alb(albedo)
     call krome_set_user_AuvAv(auv_av)
     call krome_set_user_V(velocity)
@@ -154,6 +209,12 @@ program main
     end do
     call read_physical(physical)
     if (is_iostat_end(io_status)) error stop 'Physical profile has no data rows'
+    if (stellar_photons .or. companion_photons) then
+        if (dust_radius >= physical(1)) error stop 'R_INNER_CHEM must be greater than RDUST * R_STAR'
+        if (is_iostat_end(io_status)) error stop 'Internal photons require at least two physical profile rows'
+        auv_dust = physical(4) * physical(1) / dust_radius
+        if (.not. ieee_is_finite(auv_dust)) error stop 'Cannot determine AUV at RDUST'
+    end if
     open (newunit=output_unit, file=output_file, status='replace', action='write', &
         iostat=io_status, iomsg=message)
     if (io_status /= 0) error stop trim(message)
@@ -174,6 +235,13 @@ program main
         temperature = physical(3)
         call krome_set_user_Auv(physical(4))
         call krome_set_user_xi(physical(5))
+        if (stellar_photons .or. companion_photons) then
+            delta_auv = auv_dust - physical(4)
+            if (delta_auv < 0) error stop 'AUV must not increase outward from RDUST'
+            call krome_set_user_rscale((50.0_real64 * r_star / physical(1))**2)
+            if (stellar_photons) call krome_set_user_Auv_star(delta_auv)
+            if (companion_photons) call krome_set_user_Auv_comp(delta_auv)
+        end if
         abundance = abundance * physical(2)
         call krome(abundance, temperature, timestep)
         abundance = abundance / physical(2)
@@ -203,4 +271,36 @@ contains
         if (any(values(:3) <= 0)) error stop 'Radius, density, and temperature must be positive'
         if (any(values(4:) < 0)) error stop 'Extinction and radiation must be nonnegative'
     end subroutine read_physical
+
+    pure real(real64) function blackbody_uv_field(temperature_value, radius_stellar) result(field)
+        real(real64), intent(in) :: temperature_value, radius_stellar
+        real(real64), parameter :: c = 2.9979e10_real64
+        real(real64), parameter :: planck = 6.6261e-34_real64
+        real(real64), parameter :: boltzmann = 1.3807e-23_real64
+        real(real64), parameter :: pi = 3.14159_real64
+        real(real64) :: x1, x2, sum1, sum2, n, draine_short, draine_long
+        integer :: term
+
+        x1 = 100.0_real64 * planck * (c / 100.0_real64) * (1.0e8_real64 / 912.0_real64) / &
+            (boltzmann * temperature_value)
+        x2 = 100.0_real64 * planck * (c / 100.0_real64) * (1.0e8_real64 / 2050.0_real64) / &
+            (boltzmann * temperature_value)
+        sum1 = 0.0_real64
+        sum2 = 0.0_real64
+        do term = 1, 5
+            n = real(term, real64)
+            sum1 = sum1 + (x1*x1/n + 2.0_real64*x1/(n*n) + 2.0_real64/(n*n*n)) * exp(-n*x1)
+            sum2 = sum2 + (x2*x2/n + 2.0_real64*x2/(n*n) + 2.0_real64/(n*n*n)) * exp(-n*x2)
+        end do
+        draine_short = (-0.5_real64 * 3.2028e15_real64 / 2000.0_real64**2 + &
+            (5.1542e18_real64 / 3.0_real64) / 2000.0_real64**3 - &
+            0.25_real64 * 2.0546e21_real64 / 2000.0_real64**4) - &
+            (-0.5_real64 * 3.2028e15_real64 / 912.0_real64**2 + &
+            (5.1542e18_real64 / 3.0_real64) / 912.0_real64**3 - &
+            0.25_real64 * 2.0546e21_real64 / 912.0_real64**4)
+        draine_long = (732.0_real64 / 1.7_real64) * (2050.0_real64**1.7_real64 - 2000.0_real64**1.7_real64)
+        field = (sum2 - sum1) * 2.0_real64 * (c / 100.0_real64) * &
+            (boltzmann * temperature_value / (planck * (c / 100.0_real64)))**3 * &
+            1.0e-4_real64 * pi / radius_stellar**2 / (draine_short + draine_long)
+    end function blackbody_uv_field
 end program main
