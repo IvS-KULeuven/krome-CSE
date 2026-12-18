@@ -1,10 +1,10 @@
 #!/bin/bash
 #SBATCH --job-name="run krome all"
-#SBATCH --time=0-04:30:00
+#SBATCH --time=14-00:00:00
 #SBATCH --cpus-per-task=1
 #SBATCH --ntasks=1
 #SBATCH --mem=30G
-#SBATCH --partition=ivs-short
+#SBATCH --partition=ivs-long
 #SBATCH --qos=normal
 
 set -e

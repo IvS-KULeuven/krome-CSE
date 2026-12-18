@@ -1,118 +1,206 @@
-# krome-CSE
-The chemistry code [KROME](https://kromepackage.org/) is *in the process of* being made compatible with our AGB circumstellar envelope (CSE) chemistry, usually calculated using the [UMIST Rate22-CSE code](https://github.com/MarieVdS/rate22_cse_code), see also this [link](http://udfa.ajmarkwick.net/index.php?mode=downloads).
+# KROME-CSE
 
-**Aim**: Couple [KROME](https://bitbucket.org/tgrassi/krome/) to [PHANTOM](https://github.com/danieljprice/phantom/tree/master) to run 3D hydro-chem model of AGB outflow. 
+This repository provides a framework for comparing one-dimensional circumstellar-envelope (CSE) chemistry calculations produced by:
 
-**Why KROME?**: KROME is implemented in such a way that it can deal with running in parallel, which is needed for a coupling with PHANTOM.
+- the [UDfA Rate22](https://umistdatabase.net/) Fortran model in `rate22_cse_code/`; and
+- [KROME](https://kromepackage.org/) in `krome/`.
 
----
-### Notes
+It converts the UMIST Rate22 network to KROME format, builds both implementations, runs matching model inputs, and compares their abundance profiles.
 
-- KROME was once coupled to PHANTOM by W. Homan, see code [here](https://github.com/danieljprice/phantom/blob/master/src/main/krome.f90). --> Didn't work as it should, chemically speaking.
+## Contents
 
-- Chemical networks were added to KROME for AGB outflows by J. Bolte, see details [here](https://github.com/IvS-KULeuven/KROME).
+- `CSE_run_krome_1D.f90`: 1-D KROME CSE driver.
+- `benchmark_single.sh`: run the Rate22 and KROME models for one input and plot the comparison.
+- `benchmark_all.sh`: SLURM entry point for running all model inputs.
+- `benchmark_krome_single.sh` / `benchmark_krome_all.sh`: run KROME benchmarks only.
+- `benchmark_rate22_single.sh` / `benchmark_rate22_all.sh`: run UDfA Rate22 benchmarks only.
+- `build_UMIST_krome.sh`: convert a UMIST network and build KROME.
+- `build_UMIST_rate22.sh`: build UDfA Rate22 with a selected chemistry/network variant.
+- `models/`: model input files and generated result folders.
+- `umist_network/`: UMIST reaction and species files plus the KROME converter.
+- `plot.py`: align radial grids and plot abundance comparisons.
 
----
+## Requirements
 
-### How to run?
-> Clone using the recursive option: ```git clone --recursive```, to also clone the KROME package.
+- Linux or macOS
+- GNU Fortran (`gfortran`)
+- `make`
+- Perl
+- Python 3 with `numpy`, `pandas`, and `matplotlib`
+- LAPACK if required by the selected build
 
-1. Run the bash script 
-```
-./build_UMIST.sh umist_rate22 -AP=4000 -IP
-```
-with a chemical network as argument. 
-
-2. Run the bash script 
-```
-./make_CSEkrome.sh
-```
-This will make an executable for file CSE_run_krome.f.
-
-3. Run the benchmark script 
-```
-./benchmark_runs.sh
-```
-which runs
-``
-./krome/build/run_CSE_krome
-``
- with a inputfile as argument to properly run the executable.
-
-### Run a 1D model
-
-After generating the KROME network, build and run the radial runner from the
-repository root:
+On Debian or Ubuntu, the system packages can be installed with:
 
 ```bash
-./benchmark_runs_1D.sh
+sudo apt update
+sudo apt install gfortran make perl python3-numpy python3-pandas python3-matplotlib
 ```
 
-There is an optional input filename that selects the sibling model directory, in this example
-`models/model_2025-09-11h09-55-22/csphyspar_smooth.out`. The historical absolute
-`OUTPUT_FOLDER` in the input is not used. The runner reads `VELOCITY` (cm/s),
-`ALBEDO`, and `AUV_AV` from the input, and radius (cm), hydrogen-nuclei density
-(cm^-3), temperature (K), effective UV extinction, and effective radiation from
-the first five profile columns after the four header lines.
+## Setup
 
-Initial fractional abundances follow `initial_abs.f`. Each radial interval uses
-its inner row's physical conditions and a timestep of `dr / VELOCITY`;
-fractional abundances are carried forward as density changes. `ISTELLAR` and
-`IBIN` in the input enable internal stellar and companion photons. Their rates
-are built into the UMIST network by `benchmark_runs_1D.sh`; when enabled, the
-runner uses `R_STAR`, `T_STAR`, `RDUST`, and, for a companion, `TBIN` and `RBIN`
-to set the internal radiation fields. The model's first radius must be outside
-`RDUST * R_STAR`, and its first two profile rows are used to extrapolate the UV
-extinction back to the dust radius. Output is written to `csfrac_krome.out` in
-the selected model directory, with one row per radius and species names in the
-header. Fractions are relative to hydrogen nuclei, matching the existing KROME
-runner, not the `/H2` label in the reference output.
+Clone the repository and initialize both submodules:
 
----
+```bash
+git clone --recurse-submodules git@github.com:IvS-KULeuven/krome-CSE.git
+cd krome-CSE
+```
 
-### Updates
-(Latest first)
+If the repository was already cloned, initialize the submodules with:
 
-- 12/09/'24:
+```bash
+git submodule update --init --recursive
+```
 
-    Added benchmark to results from [ChemPy](https://github.com/silkemaes/ChemPy), see figure below.
+The submodules contain the upstream KROME and Rate22 source trees.
 
-    Discrepancy in CO between UMIST model and ChemPy model is due to CO self-shielding; this is not present in the ChemPy model.
+## Quick start
 
-- 06/09/'24:
+Run both implementations for one model input:
 
-    Added test input file so that users can do a test run.
+```bash
+./benchmark_single.sh models/inputChemistry_Crich_M1e-05v15-nodust.txt
+```
 
-    ***Benchmark***: Still something wrong with (probably) the density/photodissociation. 
+The script:
 
-- 06/08/'24:
+1. selects the UMIST network options from `ISTELLAR` and `IBIN`;
+2. builds UDfA Rate22;
+3. builds KROME;
+4. runs each implementation;
+5. writes the KROME-vs-reference comparison plot.
 
-    1. Found the first bug in the system!! Because of a typo (on my side), the cosmic ray reaction rates were way to high. Fixed this.
+For the example above, results are stored in:
 
-    2. In our setup, every timestep the density is lower ($\frac{1}{^2}$-law in density). Hence, we cannot use the -useN flag (using number densities), but have to use the -useX flag (fractions). This fixes a lot!
+```text
+models/Crich_M1e-05v15-nodust/
+```
 
-    --> Results now are getting decent :D
+## Network and photon options
 
-    *To do*: The photodissociation know seems to set in too late, and too few electrons. See figure, dotted lines are the abundances calculated by the [UMIST Rate22-CSE code](https://github.com/MarieVdS/rate22_cse_code) ("absolute truth"), full lines are the abundances calculated by KROME. The dashed lines are results for the same physical setup by [ChemPy](https://github.com/silkemaes/ChemPy).
-    ![First decent results](output_krome.png)
+The benchmark scripts infer the carbon/oxygen-rich species set and photon options from the input filename and parameters:
 
-- 31/07/'24:
+- `Crich` in the filename selects carbon-rich initial abundances for the Rate22 build.
+- `ISTELLAR = 1` adds photons from the central AGB star.
+- `IBIN = 1` adds photons from a binary companion.
+- `TBIN` selects the companion network:
+  - `4000 K`: red-dwarf companion
+  - `6000 K`: solar-like companion
+  - `10000 K`: white-dwarf companion
 
-    Reading in parent species file + physical input parameters works. Initialising KROME works. Saving output of KROME works. 
+Build the Rate22 network directly with e.g.:
 
-    KROME chemical evolution does NOT coincide with our [UMIST Rate22-CSE code](https://github.com/MarieVdS/rate22_cse_code). We (Mats Esseldeurs and me, Silke Maes) think the issue lies within the cosmic ray reaction of H2. In the [UMIST Rate22-CSE code](https://github.com/MarieVdS/rate22_cse_code) it is assumed that H2 is fully self-shielding, so that it stays roughly constant throughout the CSE. At the moment, this assumption is not yet realised in the kromeCSE code.
+```bash
+./build_UMIST_rate22.sh umist_rate22 -Orich
+./build_UMIST_rate22.sh umist_rate22 -Crich
+./build_UMIST_rate22.sh umist_rate22 -Crich -IP
+./build_UMIST_rate22.sh umist_rate22 -Crich -IP -AP=4000
+```
 
-    Note to self:
-    Abundances (resulting from KROME) change when using -useX (mass fractions) or -useN (number density). Check later why!
+Build the KROME network directly with e.g.:
 
-- 12/07/'24:
+```bash
+./build_UMIST_krome.sh umist_rate22
+./build_UMIST_krome.sh umist_rate22 -IP
+./build_UMIST_krome.sh umist_rate22 -IP -AP=4000
+```
 
-    Correct rates, including radiation parameters $A_V$ and $\xi$ implemented (more info see [Maes et al. 2024](https://ui.adsabs.harvard.edu/abs/2024ApJ...969...79M/abstract)), via script 
-    ```
-    umist2krome_custm.py
-    ```
-    originally written by Tommaso Grassi.
+Supported network variants require the matching files in `umist_network/`.
 
-- 08/07/'24:
-    
-    KROME runs, but the radiation component for the photodissociation reactions does not work yet. 
+## Running benchmarks
+
+Run one implementation for a specific input:
+
+```bash
+./benchmark_single.sh models/inputChemistry_model.txt
+./benchmark_rate22_single.sh models/inputChemistry_model.txt
+./benchmark_krome_single.sh models/inputChemistry_model.txt
+```
+
+Run all matching `models/inputChemistry*.txt` files:
+
+```bash
+./benchmark_krome_all.sh
+./benchmark_rate22_all.sh
+./benchmark_all.sh
+```
+
+`benchmark_all.sh` is the combined workflow and includes SLURM options for an IVS cluster. For another cluster or a local workstation, use `benchmark_single.sh` or `benchmark_krome_all.sh` / `benchmark_rate22_all.sh` directly.
+
+## Model input files
+
+Input files must be named:
+
+```text
+models/inputChemistry_<model-name>.txt
+```
+
+They contain physical envelope parameters, radius/profile settings, clumping parameters, and inner-photon switches. Key fields include:
+
+| Parameter | Purpose |
+| --- | --- |
+| `MLOSS` | Mass-loss rate |
+| `VELOCITY` | Outflow velocity |
+| `R_INNER_CHEM` | Inner chemical radius |
+| `R_OUTER_CHEM` | Outer chemical radius |
+| `RESOLUTION` | Radial resolution |
+| `CLUMPMODE` | `SMOOTH` or `POROSITY` |
+| `ISTELLAR` | Enable/disable central-star photons |
+| `IBIN` | Enable/disable companion photons |
+| `TBIN`, `RBIN` | Companion temperature and radius |
+| `RDUST` | Dust condensation radius, in units of `R_STAR` |
+| `SPECIES_FILE` | Species and parent-abundance file |
+| `OUTPUT_FOLDER` | Reference-model output folder |
+
+The benchmark scripts require `ISTELLAR` and `IBIN` to be `0` or `1`. Companion binaries require a supported `TBIN` value.
+
+## Generated output
+
+A model folder may contain:
+
+- `csfrac_smooth.out`: UDfA Rate22 fractional abundances
+- `csfrac_krome.out`: KROME fractional abundances
+- `csnum_smooth.out`: UDfA Rate22 number densities
+- `csphyspar_smooth.out`: radial physical profile
+- `cscoldens_smooth.out`: UDfA Rate22 column densities
+- `output_krome_1D.png`: abundance and log-error comparison plot
+
+The plot aligns the two radial grids by interpolation and compares species shared by both models. The electron names `E-` and `E` are treated as the same species.
+
+## Plotting manually
+
+After both outputs exist in a model folder, regenerate the plot with:
+
+```bash
+python plot.py models/Crich_M1e-05v15-nodust
+```
+
+The script requires `csfrac_smooth.out` and `csfrac_krome.out` in the supplied folder.
+
+## Cleaning builds
+
+Generated object files and executables can be removed from the KROME build directory with:
+
+```bash
+make -C krome/build clean
+```
+
+The benchmark scripts intentionally leave submodule build products and model outputs available for inspection.
+
+## Citation
+
+If you use this code or the included implementations in a publication, cite the relevant upstream work:
+
+- KROME: Grassi et al. (2014), MNRAS, 439, 2386
+- UDfA Rate22: Millar et al. (2023), Rate22 release
+- Porosity/clumping: Van de Sande et al. (2018), A&A, 616, A106 (not used in KROME)
+- Central-star photons: Van de Sande & Millar (2019), ApJ, 873, 36
+- Companion photons: Van de Sande & Millar (2022), MNRAS, 510, 1204
+
+See `krome/README.md` and `rate22_cse_code/README.md` for upstream documentation and additional citation details.
+
+## Important Notes
+
+- As rate22 is a 1D chemical network, it will interpolate the physical profile to its own radial grid before performing chemical calculations. As KROME is a 0D network, it uses the physical conditions directly at each radial point without interpolation. This makes a difference for internal and accretion photons. Therefore to get consistent results, the rate22 steps are subdevided in 10 substeps to run KROME. Thus be aware of the timesteps when using KROME.
+- In the rate22 rates files of the github repository, there are a few typos (missing exponents, typos in the messages handling the different rates, ...). These were fixed in the `.rates` files included with this code.
+- In the 1D benchmark scripts, the companion is placed at the location of the AGB star due to the lack of another dimension in the model. The KROME network already splits the reactions using `user_Auv_star` and `user_Auv_comp` for the central star and companion photons, respectively.
+- The rate22 code includes the effect of hydrogen accretion onto dust grains. An attempt was made to implement this in KROME as well without succes. The attempt is commented out in `umist2krome.py`.
