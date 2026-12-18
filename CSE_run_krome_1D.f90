@@ -9,9 +9,11 @@ program main
     character(len=500) :: directory, model_name, message, key, value, species_file
     character(len=2000) :: line
     character(len=16) :: species_names(krome_nmols)
-    integer :: i, input_unit, parent_unit, profile_unit, output_unit, io_status
+    integer :: i, substep, input_unit, parent_unit, profile_unit, output_unit, io_status
     integer :: separator, basename_start, row_count
-    real(real64) :: timestep, abundance(krome_nmols), temperature
+    integer :: nsubsteps = 10
+    real(real64) :: sub_timestep, abundance(krome_nmols), temperature
+    real(real64) :: fraction, radial_fraction, sub_radius, sub_previous_radius, sub_density, sub_auv, sub_xi
     real(real64) :: albedo, auv_av, zeta, velocity, physical(5), next_physical(5)
     real(real64) :: r_star, t_star, r_dust, t_bin, r_bin, dust_radius, auv_dust
     real(real64) :: g_star, g_comp, delta_auv
@@ -231,24 +233,38 @@ program main
         call read_physical(next_physical)
         if (is_iostat_end(io_status)) exit
         if (next_physical(1) <= physical(1)) error stop 'Profile radii must be strictly increasing'
-        timestep = (next_physical(1) - physical(1)) / velocity
-        temperature = physical(3)
-        call krome_set_user_Auv(physical(4))
-        call krome_set_user_xi(physical(5))
-        if (stellar_photons .or. companion_photons) then
-            delta_auv = auv_dust - physical(4)
-            if (delta_auv < 0) error stop 'AUV must not increase outward from RDUST'
-            call krome_set_user_rscale((50.0_real64 * r_star / physical(1))**2)
-            if (stellar_photons) call krome_set_user_Auv_star(delta_auv)
-            if (companion_photons) call krome_set_user_Auv_comp(delta_auv)
-        end if
-        abundance = abundance * physical(2)
-        call krome(abundance, temperature, timestep)
-        abundance = abundance / physical(2)
+        sub_previous_radius = physical(1)
+        do substep = 1, nsubsteps
+            fraction = real(substep, real64) / real(nsubsteps, real64)
+            sub_radius = exp(log(physical(1)) + fraction * (log(next_physical(1)) - log(physical(1))))
+            if (substep == nsubsteps) sub_radius = next_physical(1)
+            sub_timestep = (sub_radius - sub_previous_radius) / velocity
+            radial_fraction = (sub_radius - physical(1)) / (next_physical(1) - physical(1))
+            sub_density = physical(2) + radial_fraction * (next_physical(2) - physical(2))
+            temperature = physical(3) + radial_fraction * (next_physical(3) - physical(3))
+            sub_auv = physical(4) * physical(1) / sub_radius
+            sub_xi = physical(5) + radial_fraction * (next_physical(5) - physical(5))
+            call krome_set_user_Auv(sub_auv)
+            call krome_set_user_xi(sub_xi)
+            if (stellar_photons .or. companion_photons) then
+                delta_auv = auv_dust - sub_auv
+                if (delta_auv < 0) error stop 'AUV must not increase outward from RDUST'
+                call krome_set_user_rscale((50.0_real64 * r_star / sub_radius)**2)
+                if (stellar_photons) call krome_set_user_Auv_star(delta_auv)
+                if (companion_photons) call krome_set_user_Auv_comp(delta_auv)
+            end if
+            abundance = abundance * sub_density
+            call krome(abundance, temperature, sub_timestep)
+            abundance = abundance / sub_density
+            sub_previous_radius = sub_radius
+        end do
         write (output_unit, '(*(es24.16e3,1x))', iostat=io_status, iomsg=message) next_physical(1), abundance
         if (io_status /= 0) error stop trim(message)
         physical = next_physical
         row_count = row_count + 1
+        ! nsubsteps = nsubsteps - 10
+        ! if (nsubsteps < 1) nsubsteps = 1
+        print*, "Radius: ", physical(1), " cm", " Row: ", row_count, " Substeps: ", nsubsteps
     end do
     close (profile_unit)
     close (output_unit)

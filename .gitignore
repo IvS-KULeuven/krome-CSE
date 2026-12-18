@@ -49,3 +49,4 @@ models/rates.dat
 models/Orich*/*
 models/Crich*/*
 umist_network/*.specs
+umist_network/network_umist.dat
