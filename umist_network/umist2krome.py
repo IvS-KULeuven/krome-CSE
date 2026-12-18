@@ -28,6 +28,12 @@ body += "@var:xCO = n(idx_CO) / get_Hnuclei(n(:))\n"
 count = 0
 rows = open(fname_umist)
 
+
+frace = 1.0 / 3.0        # fractional population of lower level
+fosce = 0.017            # effective dissociative oscillator strength
+lamdae = 1000.0 * 1.0e-8 # effective wavelength (in cm)
+bands = 1.0              # effective number of bands
+
 # find gamma_co
 for row in rows:
     srow = row.strip()
@@ -60,14 +66,9 @@ for row in rows:
         rate = f"user_zeta * {ka:.2e}"
     elif rtype == "PH":
         if rr[0] == "CO": # Add shielding to the CO reaction
-            frace = 1.0 / 3.0        # fractional population of lower level
-            fosce = 0.017            # effective dissociative oscillator strength
-            lamdae = 1000.0 * 1.0e-8 # effective wavelength (in cm)
-            bands = 1.0              # effective number of bands
-            ge0 = 2.4e-10            # unshielded photodissociation rate of co
             h2col = f"user_Auv / user_AuvAv * 1.87e21"
             taue = f"{1.5 * 0.0265* frace * fosce * lamdae:.2e} * {h2col} * xCO / user_V"
-            rate = f"{ge0*bands:.2e} * exp(-1.644 * user_Auv**0.86) * (1 - exp(-{taue})) / ({taue})"
+            rate = f"{ka*bands:.2e} * exp(-1.644 * user_Auv**0.86) * (1 - exp(-{taue})) / ({taue})"
         # elif rr[0] == "H2": # Add shielding to the H2 reaction (deactivate the H2 photodissociation reaction)
         #     rate = "0"
         else:
@@ -92,6 +93,11 @@ if IP:
         rate = f"user_rscale * {ka:.2e} * exp(-{kc:.2f} * user_Auv_star / user_AuvAv)"
         if not ("CWLeo" in comment or "Millar 2018" in comment):
             rate = f"user_Gstar * {rate}"
+        if rr[0] == "CO":
+            h2col_star = f"user_Auv_star / user_AuvAv * 1.87e21"
+            taue = f"{1.5 * 0.0265* frace * fosce * lamdae:.2e} * {h2col_star} * xCO / user_V"
+            rate = f"{ka*bands:.2e} * exp(-1.644 * user_Auv_star**0.86) * (1 - exp(-{taue})) / ({taue})"
+            rate = f"user_rscale * {rate}"
         body += f"{count},{','.join(rr)},{','.join(pp)},{tmin:.2e},{tmax:.2e},{rate}\n"
         count += 1
 
@@ -110,6 +116,11 @@ if AP:
                 rate = f"user_Gcomp * {rate}"
         else:
             rate = f"user_Gcomp * {rate}"
+        if rr[0] == "CO":
+            h2col_comp = f"user_Auv_comp / user_AuvAv * 1.87e21"
+            taue = f"{1.5 * 0.0265* frace * fosce * lamdae:.2e} * {h2col_comp} * xCO / user_V"
+            rate = f"{ka*bands:.2e} * exp(-1.644 * user_Auv_comp**0.86) * (1 - exp(-{taue})) / ({taue})"
+            rate = f"user_rbinscale * user_rscale * {rate}"
         body += f"{count},{','.join(rr)},{','.join(pp)},{tmin:.2e},{tmax:.2e},{rate}\n"
         count += 1
 
